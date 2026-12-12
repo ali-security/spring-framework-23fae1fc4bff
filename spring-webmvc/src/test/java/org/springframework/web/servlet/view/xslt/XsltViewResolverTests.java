@@ -22,7 +22,9 @@ import java.util.Locale;
 
 import static org.junit.Assert.*;
 
+import org.springframework.beans.BeansException;
 import org.springframework.context.support.StaticApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.util.ClassUtils;
 
 /**
@@ -48,4 +50,41 @@ public class XsltViewResolverTests {
 		assertNotNull("View should not be null", view);
 		assertEquals("Incorrect URL", prefix + viewName + suffix, view.getUrl());
 	}
+
+	@Test
+	public void resolveViewWithInvalidStylesheetLocation() throws Exception {
+		StaticApplicationContext ctx = new StaticApplicationContext();
+		ctx.refresh();
+
+		XsltViewResolver viewResolver = new XsltViewResolver();
+		viewResolver.setPrefix(ClassUtils.classPackageAsResourcePath(getClass()) + "/");
+		viewResolver.setSuffix(".xsl");
+		viewResolver.setApplicationContext(ctx);
+
+		XsltView view = (XsltView) viewResolver.resolveViewName("products", Locale.ENGLISH);
+		assertNotNull("View should not be null", view);
+
+		assertInvalidViewName(viewResolver, "../xslt/products");
+		assertInvalidViewName(viewResolver, "..\\xslt\\products");
+		assertInvalidViewName(viewResolver, "%2e%2e/xslt/products");
+
+		String fileUrl = new ClassPathResource("products.xsl", getClass()).getURL().toExternalForm();
+		XsltViewResolver urlViewResolver = new XsltViewResolver();
+		urlViewResolver.setSuffix(".xsl");
+		urlViewResolver.setApplicationContext(ctx);
+		assertInvalidViewName(urlViewResolver, fileUrl.substring(0, fileUrl.length() - ".xsl".length()));
+		assertInvalidViewName(urlViewResolver, "classpath:" +
+				ClassUtils.classPackageAsResourcePath(getClass()) + "/products");
+	}
+
+	private void assertInvalidViewName(XsltViewResolver viewResolver, String viewName) throws Exception {
+		try {
+			viewResolver.resolveViewName(viewName, Locale.ENGLISH);
+			fail("Expected exception for invalid stylesheet location from view name '" + viewName + "'");
+		}
+		catch (BeansException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("Invalid XSLT stylesheet location"));
+		}
+	}
+
 }
